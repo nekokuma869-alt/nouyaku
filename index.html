@@ -656,15 +656,30 @@ function openPop(row, field) {
   $('kinds').hidden = field !== 'name' || !!row.spreader;
   if ($('pop').parentNode !== row.box) row.box.append($('pop'));
   $('pop').hidden = false;
-  $('pop').style.top = `${row.tr.offsetTop + row.tr.offsetHeight + 2}px`;
+  putBelow(row);
   showChoices();
   $('choices').scrollTop = 0;
   const touch = matchMedia('(pointer: coarse)').matches;
   if (pick) {
     if (!touch) $('find').focus({ preventScroll: true }); // パソコンでは、すぐ打てるように
-    $('pop').scrollIntoView({ block: 'nearest' }); // 全部見えていれば、画面は動かない
+    // 画面は動かさない。下に5件分の空きがなく、上の方が広ければ、押した行の上に開く
+    const line = row.tr.getBoundingClientRect();
+    const bars = $('choices').getBoundingClientRect().top - line.bottom + 12; // 検索の欄と丸いボタンの高さ
+    const below = innerHeight - line.bottom - bars;
+    const up = below < 220 && line.top - bars > below;
+    $('choices').style.maxHeight = `${Math.max(110, Math.min(up ? line.top - bars : below, 320))}px`;
+    if (up) {
+      $('pop').style.top = 'auto';
+      $('pop').style.bottom = `${row.box.clientHeight - row.tr.offsetTop + 2}px`;
+      $('choices').style.minHeight = `${$('choices').offsetHeight}px`; // 候補が減っても、検索の欄が動かないように
+    }
   // スマホではキーボードで下半分が隠れるので、表を上に寄せる。1度寄せれば、次の行では動かない
   } else if (touch && row.tr.getBoundingClientRect().top > 240) row.box.scrollIntoView();
+}
+
+function putBelow(row) {
+  $('pop').style.top = `${row.tr.offsetTop + row.tr.offsetHeight + 2}px`;
+  $('pop').style.bottom = $('choices').style.minHeight = '';
 }
 
 function closePop() {
@@ -683,6 +698,7 @@ function shutPop() {
 // 検索の欄を押してキーボードが出たら、押した行を上に寄せ、候補をキーボードの上におさめる
 if (window.visualViewport) visualViewport.addEventListener('resize', () => {
   if (!open || document.activeElement !== $('find') || !matchMedia('(pointer: coarse)').matches) return;
+  putBelow(open.row);
   open.row.tr.scrollIntoView();
   $('choices').style.maxHeight = `${Math.max(110, visualViewport.height + visualViewport.offsetTop - $('choices').getBoundingClientRect().top - 12)}px`;
 });
@@ -695,7 +711,6 @@ function typing(row, field) {
     press($('kinds'), 'kind', kind);
     $('kinds').hidden = true;
   }
-  $('pop').style.top = `${row.tr.offsetTop + row.tr.offsetHeight + 2}px`;
   showChoices();
 }
 
