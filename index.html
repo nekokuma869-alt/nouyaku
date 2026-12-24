@@ -57,6 +57,7 @@
   th { background: #dcebdc; white-space: nowrap; }
   td.num { text-align: right; }
   .warn { color: #a61b0f; font-weight: bold; }
+  @media (pointer: coarse) { .tap input:not([type=checkbox]), .tap textarea { pointer-events: none; } }
   /* 緑は新しく書く所、青は直す所 */
   .editing { border: 3px solid #1b5e8a; background: #dceefa; }
   .editing h2 { margin: -7px -7px 8px !important; padding: 9px 10px; background: #1b5e8a; color: #fff; }
@@ -456,6 +457,7 @@ function newSet(cropBox, tableBox, part) {
   const [body, spreaderBody] = tableBox.querySelector('.rows').tBodies;
   const set = { part, box: cropBox, tableBox, tr, body, spreaderBody, crop: tr.querySelector('input'), area: tr.querySelector('.area'), rows: [] };
   set.crop.onfocus = () => openPop(set, 'crop');
+  openOnTap(set, 'crop', set.crop);
   sets.push(set);
   resetSet(set);
   return set;
@@ -478,7 +480,7 @@ function addSet() {
   const set = newSet(cropBox, tableBox, part);
   nameSets();
   showArea(set);
-  set.crop.focus();
+  openField(set, 'crop', set.crop);
 }
 
 function dropSet(set) {
@@ -546,6 +548,8 @@ function addRow(set, spreader) {
   row.more = el('tr', { className: 'more' }, el('td', { colSpan: 5 }, el('div', {}, row.note, row.suggest, row.unitsBox, row.fromBox)));
   row.days = el('input', { type: 'number', inputMode: 'numeric', min: 0, max: 365, step: 1, autocomplete: 'off', oninput: () => { row.daysTyped = true; } });
   row.daysTr = el('tr', { className: 'more days company' }, el('td', { colSpan: 5 }, el('div', {}, el('label', {}, '収穫', row.days, '日前まで'), el('span', {}, '（ラベルを見て。空も可）'))));
+  openOnTap(row, 'name', row.nameInput);
+  if (!spreader) openOnTap(row, 'rate', row.rate);
   (spreader ? set.spreaderBody : set.body).append(row.tr, row.daysTr, row.more);
   set.rows.push(row);
   showRow(row);
@@ -561,6 +565,7 @@ function addStockRow() {
   row.limit = limitField();
   row.kindBox = el('label', {}, '区分', row.kind);
   row.tr = el('tr', {}, el('th', { scope: 'row' }, String(stockRows.length + 1)), el('td', {}, el('label', { className: 'name' }, row.nameInput)), row.now, el('td', {}, el('div', { className: 'amountCell' }, row.amount, row.unit)), el('td', { className: 'notIn notFix' }, row.reason), el('td', { className: 'notOut notFix' }, row.limit.box));
+  openOnTap(row, 'name', row.nameInput);
   row.moreCell = el('td', { colSpan: 4 }, el('div', {}, row.note, row.suggest, row.kindBox, row.unitsBox));
   row.more = el('tr', { className: 'more fresh' }, row.moreCell);
   row.price = el('input', { type: 'number', inputMode: 'decimal', min: 0, step: 0.01, autocomplete: 'off' });
@@ -649,6 +654,25 @@ function resetSet(set) {
 
 // ---- マスのすぐ下に出る一覧 ----
 // 農薬と作物は、押しただけではキーボードを出さない。上の検索の欄を押したときだけ出る
+// iPhoneは、押した入力欄を自分で画面の中央へ動かす。それを防ぐため、スマホでは欄に触れさせず、マスを押したことにして開く
+const touch = () => matchMedia('(pointer: coarse)').matches;
+function openField(row, field, input) {
+  if (!touch()) return input.focus();
+  if (field === 'rate') return input.focus({ preventScroll: true }); // 倍数は打つ欄なので、キーボードを出す
+  document.activeElement.blur();
+  openPop(row, field);
+}
+
+function openOnTap(row, field, input) {
+  const td = input.closest('td');
+  td.classList.add('tap');
+  td.onclick = event => {
+    if (!touch()) return;
+    event.preventDefault();
+    openField(row, field, input);
+  };
+}
+
 function openPop(row, field) {
   closePop();
   const anchor = { name: row.nameInput, rate: row.rate, crop: row.crop }[field];
@@ -665,7 +689,7 @@ function openPop(row, field) {
   putBelow(row);
   showChoices();
   $('choices').scrollTop = 0;
-  if (pick && !matchMedia('(pointer: coarse)').matches) $('find').focus({ preventScroll: true }); // パソコンでは、すぐ打てるように
+  if (pick && !touch()) $('find').focus({ preventScroll: true }); // パソコンでは、すぐ打てるように
   // 押した行を上の方（84px）まですべらせ、その下に候補を大きく出す
   const line = row.tr.getBoundingClientRect();
   const bars = $('choices').getBoundingClientRect().top - line.bottom + 12; // 検索の欄と丸いボタンの高さ
@@ -693,7 +717,7 @@ function shutPop() {
 
 // 検索の欄を押してキーボードが出たら、押した行を上に寄せ、候補をキーボードの上におさめる
 if (window.visualViewport) visualViewport.addEventListener('resize', () => {
-  if (!open || document.activeElement !== $('find') || !matchMedia('(pointer: coarse)').matches) return;
+  if (!open || document.activeElement !== $('find') || !touch()) return;
   putBelow(open.row);
   open.row.tr.scrollIntoView();
   $('choices').style.maxHeight = `${Math.max(110, visualViewport.height + visualViewport.offsetTop - $('choices').getBoundingClientRect().top - 12)}px`;
@@ -712,7 +736,7 @@ function typing(row, field) {
 
 // 候補を選んだら、農薬は量のマスへ進む
 function choose(row, field, value) {
-  if (field === 'name') { setName(row, value); return row.amount.focus(); }
+  if (field === 'name') { setName(row, value); return row.amount.focus({ preventScroll: true }); }
   if (field === 'crop') {
     row.crop.value = value;
     shutPop();
