@@ -97,6 +97,8 @@
   #message:empty { display: none; }
   td button { min-height: 38px; padding: 0 6px; font-size: 13px; }
   td.act { width: 50px; padding: 3px; }
+  #registered th:first-child { width: 50%; }
+  #registered td:nth-child(2) { white-space: pre; }
 </style>
 </head>
 <body>
@@ -662,7 +664,7 @@ function showCrop() {
 
 function showRegistered() {
   const crops = [...data.crops].sort((a, b) => b.to.localeCompare(a.to));
-  $('registered').replaceChildren(crops.length ? table(['名前', '期間', '面積', ''], crops.map(c => [c.name, `${c.from.replace(/-/g, '/')}〜${c.to.replace(/-/g, '/')}${c.to < today ? '（期間切れ）' : ''}`, c.area && `${c.area} a`,
+  $('registered').replaceChildren(crops.length ? table(['名前', '期間', '面積', ''], crops.map(c => [c.name, `${c.from.replace(/-/g, '/')}\n〜${c.to.replace(/-/g, '/')}${c.to < today ? '\n（期間切れ）' : ''}`, c.area && `${c.area} a`,
     el('button', { type: 'button', ariaLabel: `${c.name} の登録を修正`, onclick: () => { ['name', 'from', 'to', 'area'].forEach(key => { registerForm.elements[key].value = c[key]; }); say('期間や面積を直して「登録する」を押してください。'); scrollTo(0, 0); } }, '修正')])) : 'まだ登録がありません。');
 }
 
