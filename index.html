@@ -27,9 +27,22 @@
   i { font-style: normal; color: #b3261e; }
   .top { display: flex; justify-content: space-between; align-items: center; margin-bottom: 8px; }
   .top a { display: grid; place-items: center; min-height: 42px; padding: 0 10px; border: 2px solid #1b5e8a; border-radius: 8px; background: #fff; color: #1b5e8a; font-weight: bold; font-size: 14px; text-decoration: none; }
-  nav, .switch { display: flex; margin-bottom: 8px; border: 2px solid #2c662f; border-radius: 8px; overflow: hidden; background: #fff; }
-  nav button, .switch button { flex: 1 1 auto; border: 0; border-radius: 0; font-size: 14px; padding: 0 2px; }
+  nav, .switch { display: flex; margin-bottom: 10px; }
+  nav button, .switch button { flex: 1 1 auto; font-size: 14px; padding: 0 2px; }
   [aria-pressed=true] { background: #2c662f; color: #fff; }
+  nav { gap: 3px; padding: 5px 5px 0; border-bottom: 3px solid #2c662f; border-radius: 10px 10px 0 0; background: #2c662f; }
+  nav button { min-height: 44px; border: 0; border-radius: 7px 7px 0 0; background: transparent; color: #fff; }
+  nav [aria-pressed=true] { background: #f6f8f3; color: #2c662f; }
+  .switch { gap: 7px; }
+  .switch button { border: 1.5px solid #8fa08c; color: #3d4a3d; font-weight: normal; }
+  .switch [aria-pressed=true] { background: #dcebdc; border: 2.5px solid #2c662f; color: #1c4a1f; font-weight: bold; }
+  #group button::before { content: '○ '; }
+  #group [aria-pressed=true]::before { content: '● '; }
+  #type [data-type=入庫]::before { content: '＋ '; }
+  #type [data-type=処分]::before { content: '－ '; }
+  #type [data-type=修正]::before { content: '＝ '; }
+  #pending { padding: 8px 10px; margin-bottom: 10px; border: 2px solid #a61b0f; border-radius: 8px; background: #fbdcd8; font-size: 14px; }
+  #pending p { margin: 0 0 6px; }
   .grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; margin-bottom: 8px; }
   .two { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .box { padding: 7px; margin-bottom: 8px; border: 2px solid #9fb59c; border-radius: 9px; background: #fff; }
@@ -45,7 +58,8 @@
   .hint { margin: 4px 0 8px; font-size: 13px; }
   .choices { max-height: 200px; overflow-y: auto; }
   .choices button { display: grid; grid-template-columns: minmax(0, 1fr) 104px; align-items: center; gap: 6px; width: 100%; min-height: 46px; border: 0; border-bottom: 1px solid #dde4da; border-radius: 0; text-align: left; font-weight: normal; color: inherit; }
-  .choices small { font-size: 14px; }
+  .choices small { font-size: 14px; line-height: 1.25; white-space: pre-line; }
+  .choices .old { background: #f0f0f0; color: #6b6b6b; }
   .sheet { table-layout: fixed; margin-bottom: 8px; }
   .sheet th, .sheet td { height: 44px; padding: 0; border-color: #8fa08c; }
   .sheet th { padding: 0 6px; font-size: 13px; }
@@ -54,6 +68,12 @@
   .info th { width: 80px; }
   .info .same { padding: 0 3px; }
   .lend .same { border-left-style: hidden; }
+  /* 専攻で使用は、まちがえないように全部オレンジにする */
+  #use.lend { margin: -10px -10px 0; padding: 10px 10px 30px; background: #fff0dc; }
+  .lend .switch [aria-pressed=true] { background: #ffd9a8; border-color: #b45f06; color: #7a3f00; }
+  .lend .sheet th { background: #ffdcae; }
+  .lend .sheet th, .lend .sheet td { border-color: #d3a066; }
+  .lend .go { background: #b45f06; border-color: #b45f06; }
   .info .same button { min-height: 34px; height: 34px; padding: 0; border: 1px solid #2c662f; border-radius: 7px; color: #2c662f; font-size: 11px; line-height: 1.2; }
   .popBox > .info + #pop { left: 80px; }
   .info .area { padding: 0 2px; background: #f1f4ef; font-size: 12px; line-height: 1.25; text-align: center; white-space: pre-line; }
@@ -88,6 +108,8 @@
   .sheet .date { gap: 3px; padding: 0 5px; }
   .sheet .date input { flex-basis: 46px; }
   .sheet .date input:first-child { flex-basis: 60px; }
+  .sheet .limit input { flex: 0 0 28px; }
+  .sheet .limit input:first-child { flex-basis: 44px; }
   .range { display: flex; align-items: center; justify-content: space-between; max-width: 340px; margin-bottom: 8px; }
   .range .date { padding: 0; }
   .popBox { position: relative; }
@@ -112,6 +134,7 @@
   <button type="button" data-tab="crop">作物データ</button>
   <button type="button" data-tab="cropForm">品目登録</button>
 </nav>
+<div id="pending" role="alert" hidden></div>
 <section id="use" class="member">
   <div class="switch" id="group"><button type="button" data-group="模擬会社">模擬会社で使用</button><button type="button" data-group="ほかの専攻">専攻で使用</button></div>
   <form id="useForm" novalidate>
@@ -144,10 +167,10 @@
   <div class="switch" id="type"><button type="button" data-type="入庫">入庫</button><button type="button" data-type="処分">処分</button><button type="button" data-type="修正">残量を合わせる</button></div>
   <form id="stockForm" hidden novalidate>
     <p class="hint" id="typeHint"></p>
-    <table class="sheet info"><tr><th scope="row">日付</th><td><input name="date" type="date" aria-label="日付"></td></tr></table>
+    <table class="sheet info notIn"><tr><th scope="row">日付</th><td><input name="date" type="date" aria-label="日付"></td></tr></table>
     <div class="popBox" id="stockTable">
       <table class="sheet rows">
-        <thead><tr><th style="width:26px"></th><th scope="col">農薬</th><th scope="col" class="notIn notOut" style="width:80px">計算</th><th scope="col" id="amountHead" style="width:84px"></th><th scope="col" class="notIn notFix" style="width:112px">理由</th></tr></thead>
+        <thead><tr><th style="width:26px"></th><th scope="col">農薬</th><th scope="col" class="notIn notOut" style="width:80px">計算</th><th scope="col" id="amountHead" style="width:84px"></th><th scope="col" class="notIn notFix" style="width:112px">理由</th><th scope="col" class="notOut notFix" style="width:112px">期限</th></tr></thead>
         <tbody id="stockRows"></tbody>
       </table>
     </div>
@@ -177,15 +200,16 @@
 
 <section id="cropForm" hidden>
   <form id="registerForm" class="box">
-    <h2 style="margin-top:0">作物の登録</h2>
+    <h2 id="registerTitle" style="margin-top:0">作物の登録</h2>
     <label style="margin-bottom:8px">名前<i>＊</i><input name="name" maxlength="200" autocomplete="off" required></label>
     <label>期間<i>＊</i></label>
     <div class="range"><input name="from" type="date" aria-label="期間の始まり"><span>〜</span><input name="to" type="date" aria-label="期間の終わり"></div>
     <div class="grid two">
       <label>面積（a）<input name="area" type="number" inputmode="decimal" min="0.001" step="0.001"></label>
     </div>
-    <button class="go">登録する</button>
-    <p class="hint">期間が切れると、記録の候補から消えます。前の記録は残ります。</p>
+    <button class="go" id="registerGo">登録する</button>
+    <button type="button" id="registerClose" style="width:100%;margin-top:8px" hidden>やめる</button>
+    <p class="hint" id="registerHint"></p>
   </form>
   <div id="registered"></div>
 </section>
@@ -201,6 +225,7 @@
     <label>量<span id="editUnit"></span><i>＊</i><input name="amount" type="number" inputmode="decimal" min="0.001" step="0.001" required></label>
     <label class="forUse">倍数<input name="rate" maxlength="200"></label>
   </div>
+  <div id="editLimit" style="margin-bottom:8px"><label>期限（なくてもよい）</label></div>
   <label class="check forUse"><input name="loan" type="checkbox">借り物（会社の在庫を減らさない）</label>
   <button class="go">この内容に直す</button>
   <div class="grid two" style="margin:8px 0 0"><button type="button" id="editClose">やめる</button><button type="button" id="editCancel" class="stop">記録を取り消す</button></div>
@@ -221,7 +246,8 @@ const REASONS = ['期限切れ', '希釈倍率のまちがい', '容器の破損
 const useForm = $('useForm'), stockForm = $('stockForm'), editForm = $('editForm'), registerForm = $('registerForm');
 const getToday = (now = new Date()) => [now.getFullYear(), String(now.getMonth() + 1).padStart(2, '0'), String(now.getDate()).padStart(2, '0')].join('-');
 let today = getToday();
-let data = { items: [], records: [], uses: [], crops: [] };
+let server = { items: [], records: [], crops: [] }; // 表から届いたまま
+let data = { ...server, uses: [] }; // 画面に出す分。まだ送っていない記録も足してある
 let group = '模擬会社';
 let kind = '';
 let stockKind = '';
@@ -233,6 +259,9 @@ let type = '';
 let editing = null;
 let saves = 0; // 保存を始めるたびに増やす。古い読み込み結果で上書きしないため
 let busy = false;
+let queue = []; // まだ表に入っていない記録
+let posted = 0; // 最後に記録した時刻。続けて2回押したときに、空の欄を注意しないため
+let fixing = ''; // ［修正］で直している作物の、前の名前
 let unsent = {}; // 送れたか分からない内容。同じ内容なら同じ番号で送り直す
 
 const el = (tag, props, ...children) => {
@@ -247,6 +276,8 @@ const unique = values => [...new Set(values.filter(Boolean))].sort((a, b) => a.l
 const itemOf = name => data.items.find(item => item.name === clean(name));
 const stockText = item => (item.stock == null ? '残量が未入力' : `残り ${item.stock} ${item.unit}`);
 const yearOf = date => Number(date.slice(0, 4)) - (date.slice(5, 7) < '10' ? 1 : 0);
+const month = limit => limit.replace(/-0?/, '/');
+const expired = item => !!item.limit && item.limit < today.slice(0, 7);
 const shortDate = date => `${Number(date.slice(5, 7))}/${Number(date.slice(8))}`;
 
 function say(text, error) {
@@ -261,6 +292,19 @@ function remember(name, value) {
     localStorage.setItem('kiroku-' + name, value);
   } catch (error) { /* 覚えられないだけなので、入力は続けられる */ }
   return '';
+}
+
+// 期限の欄。農薬のラベルと同じ、年と月だけ。value は '2027-03'、空なら ''、まちがいなら null
+function limitField() {
+  const [y, m] = ['年', '月'].map((unit, i) => el('input', { inputMode: 'numeric', maxLength: i ? 2 : 4, autocomplete: 'off', enterKeyHint: 'next', ariaLabel: `期限の${unit}` }));
+  return { y, m, box: el('span', { className: 'date limit' }, y, '年', m, '月'),
+    get value() {
+      const [year, mon] = [clean(y.value), clean(m.value)];
+      if (!year && !mon) return '';
+      const text = `${year.length === 2 ? '20' + year : year}-${mon.padStart(2, '0')}`;
+      return /^20\d\d-(0[1-9]|1[0-2])$/.test(text) ? text : null;
+    },
+    set value(text) { [y.value, m.value] = text ? text.split('-').map(Number) : ['', '']; } };
 }
 
 // 年・月・日を別々の欄にして、どこからでも打てるようにする。元の日付の欄は隠して、値だけを持たせる。
@@ -296,7 +340,7 @@ function splitDate(input) {
 
 // 表とのやりとり。call がなければ読み込みだけ。ログイン情報は送らないので、Googleアカウントがいくつあっても動く。
 async function ask(call, form) {
-  const options = { credentials: 'omit', cache: 'no-store', signal: AbortSignal.timeout(60000) };
+  const options = { credentials: 'omit', cache: 'no-store', signal: AbortSignal.timeout(60000), keepalive: !!call };
   const answer = await (await (call ? fetch(API, { ...options, method: 'POST', body: JSON.stringify({ call, form }) }) : fetch(API + '?data=1', options))).json();
   if (answer.error) throw Object.assign(new Error(answer.error), { refused: true });
   return answer.data;
@@ -308,7 +352,7 @@ async function refresh() {
   try {
     const loaded = await ask();
     if (count !== saves) return;
-    render(loaded);
+    accept(loaded);
     if ($('message').textContent.includes('中です…')) say(loaded.items.length ? '' : '農薬がまだ登録されていません。「在庫」→「入庫」で登録できます。');
   } catch (error) {
     if (count === saves) say(error.refused ? `読み込めませんでした：${error.message}` : '最新の残量を読み込めませんでした。電波のよい所で開き直してください。', true);
@@ -330,6 +374,7 @@ function onPress(root, key, action) {
 // 記録と在庫で、同じ丸いボタンを使う
 const inKind = (item, chosen) => !chosen || (chosen === 'その他' ? !['殺虫剤', '殺菌剤'].includes(item.kind) : item.kind === chosen);
 const byKind = (a, b) => KINDS.indexOf(a.kind) - KINDS.indexOf(b.kind) || a.name.localeCompare(b.name, 'ja');
+const byLimit = (a, b) => (a.limit || '9999').localeCompare(b.limit || '9999'); // 期限が近い順。期限なしは最後
 
 // 期間中の作物だけを選べる
 const cropsNow = () => data.crops.filter(c => c.from <= useForm.elements.date.value && useForm.elements.date.value <= c.to);
@@ -395,8 +440,9 @@ const isMember = () => group === '模擬会社';
 function choicesFor(row) {
   const word = open && open.typed ? loose(row.nameInput.value) : '';
   const count = name => data.uses.filter(use => use.name === name).length;
+  const last = item => !(row.stock && type === '処分') && expired(item); // 期限切れは最後。処分のときだけは先に出す
   return data.items.filter(item => (row.spreader ? item.kind === '展着剤' : inKind(item, kind) && (row.stock || item.kind !== '展着剤' || !isMember())) && loose(item.name).includes(word))
-    .map(item => ({ item, count: count(item.name) })).sort((a, b) => b.count - a.count || byKind(a.item, b.item)).map(x => x.item);
+    .map(item => ({ item, count: count(item.name) })).sort((a, b) => last(a.item) - last(b.item) || byLimit(a.item, b.item) || b.count - a.count || byKind(a.item, b.item)).map(x => x.item);
 }
 
 // 1文字ちがいなどの打ちまちがいを見つける
@@ -454,9 +500,10 @@ function addStockRow() {
   row.now = el('td', { className: 'num off notIn notOut' });
   row.reason = el('select', { ariaLabel: '処分の理由' }, new Option('選ぶ', ''), ...REASONS.map(reason => new Option(reason)));
   row.kind = el('select', { className: 'units kind', ariaLabel: '区分' }, new Option('選ぶ', ''), ...KINDS.map(k => new Option(k)));
+  row.limit = limitField();
   row.kindBox = el('label', {}, '区分', row.kind);
-  row.tr = el('tr', {}, el('th', { scope: 'row' }, String(stockRows.length + 1)), el('td', {}, el('label', { className: 'name' }, row.nameInput)), row.now, el('td', {}, el('div', { className: 'amountCell' }, row.amount, row.unit)), el('td', { className: 'notIn notFix' }, row.reason));
-  row.moreCell = el('td', {}, el('div', {}, row.note, row.suggest, row.kindBox, row.unitsBox));
+  row.tr = el('tr', {}, el('th', { scope: 'row' }, String(stockRows.length + 1)), el('td', {}, el('label', { className: 'name' }, row.nameInput)), row.now, el('td', {}, el('div', { className: 'amountCell' }, row.amount, row.unit)), el('td', { className: 'notIn notFix' }, row.reason), el('td', { className: 'notOut notFix' }, row.limit.box));
+  row.moreCell = el('td', { colSpan: 4 }, el('div', {}, row.note, row.suggest, row.kindBox, row.unitsBox));
   row.more = el('tr', { className: 'more fresh' }, row.moreCell);
   $('stockRows').append(row.tr, row.more);
   stockRows.push(row);
@@ -467,7 +514,6 @@ function showStockRow(row, item) {
   const arrive = type === '入庫';
   row.unit.textContent = item ? item.unit : arrive ? row.units.value : '';
   row.now.textContent = !item ? '' : item.stock == null ? '未入力' : `${item.stock} ${item.unit}`;
-  row.moreCell.colSpan = arrive ? 3 : 4;
   row.more.hidden = !row.name || !!item;
   row.note.className = 'warn';
   row.note.textContent = arrive ? '新しい農薬です' : '登録がありません。先に「入庫」で登録してください';
@@ -489,10 +535,10 @@ function showRow(row) {
   row.loan.ariaLabel = `${row.name || label}は借り物`;
   row.unit.textContent = item ? item.unit : row.units.value;
   row.tr.className = loan ? 'loaned' : '';
-  // 登録のある会社の農薬なら、下の行は出さない
-  row.more.hidden = !row.name || (!!item && !loan);
-  row.note.className = item || loan ? '' : 'warn';
-  row.note.textContent = item ? '会社の在庫は減りません' : loan ? '登録のない農薬です' : '登録が必要です。担当者に伝えてください（記録はできます）';
+  // 登録のある会社の農薬なら、期限切れのほかは下の行を出さない
+  row.more.hidden = !row.name || (!!item && !loan && !expired(item));
+  row.note.className = loan ? '' : 'warn';
+  row.note.textContent = item ? (loan ? '会社の在庫は減りません' : expired(item) ? `期限切れ（${month(item.limit)}）です。記録はできます` : '') : loan ? '登録のない農薬です' : '登録が必要です。担当者に伝えてください（記録はできます）';
   row.unitsBox.hidden = !!item;
   row.fromBox.hidden = !loan;
 }
@@ -506,7 +552,7 @@ function fit(area) {
 // 品名が決まったとき。登録がなければ、借り物の印を付ける。名前を消したら、その行を空にする。
 function setName(row, name) {
   row.name = clean(name);
-  if (!row.name) [row.amount, row.units, row.from, row.rate, row.reason, row.kind].forEach(field => { if (field) field.value = ''; });
+  if (!row.name) [row.amount, row.units, row.from, row.rate, row.reason, row.kind, row.limit].forEach(field => { if (field) field.value = ''; });
   if (row.loan) row.loan.checked = !row.spreader && isMember() && !!row.name && !itemOf(row.name);
   row.nameInput.value = row.name;
   fit(row.nameInput);
@@ -584,7 +630,8 @@ function showChoices() {
     return;
   }
   const items = choicesFor(row);
-  $('choices').replaceChildren(...items.map(item => el('button', { type: 'button', onclick: () => choose(row, 'name', item.name) }, item.name, el('small', {}, stockText(item)))));
+  $('choices').replaceChildren(...items.map(item => el('button', { type: 'button', className: expired(item) ? 'old' : '', onclick: () => choose(row, 'name', item.name) }, item.name,
+    el('small', {}, stockText(item) + (item.limit ? `\n${expired(item) ? '期限切れ' : '期限'} ${month(item.limit)}` : '')))));
   if (!items.length) $('choices').append(el('p', { className: 'hint' }, !row.stock ? '一覧にありません。打った名前のまま記録できます。' : type === '入庫' ? '一覧にありません。新しい農薬として登録できます。' : '一覧にありません。'));
 }
 
@@ -630,7 +677,7 @@ function copyLast() {
 // ---- 改行ボタンで次の欄へ進む ----
 function goNext(input) {
   const form = input.form;
-  const list = [...form.querySelectorAll('input, select, textarea')].filter(field => field === input || (field.offsetParent && field.type !== 'checkbox' && ![...useRows(), ...stockRows].some(row => (row.amount === field || row.rate === field || row.reason === field) && !row.name)));
+  const list = [...form.querySelectorAll('input, select, textarea')].filter(field => field === input || (field.offsetParent && field.type !== 'checkbox' && ![...useRows(), ...stockRows].some(row => !row.name && [row.amount, row.rate, row.reason, ...(row.limit ? [row.limit.y, row.limit.m] : [])].includes(field))));
   const next = list[list.indexOf(input) + 1];
   if (next) return next.focus();
   input.blur();
@@ -678,9 +725,10 @@ function recordTable(heads, records, cells) {
 
 function showStock() {
   const word = loose($('search').value);
-  const items = data.items.filter(item => inKind(item, stockKind) && loose(item.name + item.note).includes(word)).sort(byKind);
+  const items = data.items.filter(item => inKind(item, stockKind) && loose(item.name + item.note).includes(word)).sort((a, b) => byLimit(a, b) || byKind(a, b));
   $('stockList').replaceChildren(items.length
-    ? table(['品名', '区分', '残量', '特徴'], items.map(item => [item.name, item.kind, item.stock == null ? '未入力' : `${item.stock} ${item.unit}`, item.note]))
+    ? table(['品名', '残量', '期限', '区分'], items.map(item => el('tr', {}, el('td', {}, item.name), el('td', { className: 'num' }, item.stock == null ? '未入力' : `${item.stock} ${item.unit}`),
+      el('td', { className: expired(item) ? 'num warn' : 'num' }, ...(expired(item) ? ['期限切れ', el('br')] : []), item.limit ? month(item.limit) : '—'), el('td', {}, item.kind))))
     : '該当する農薬はありません。');
   const missing = unique(data.records.filter(r => r.type !== '借り物' && !itemOf(r.name)).map(r => r.name));
   $('missing').hidden = !missing.length;
@@ -716,7 +764,20 @@ function showCrop() {
 function showRegistered() {
   const crops = [...data.crops].sort((a, b) => b.to.localeCompare(a.to));
   $('registered').replaceChildren(crops.length ? table(['名前', '期間', '面積', ''], crops.map(c => [c.name, `${c.from.replace(/-/g, '/')}\n〜${c.to.replace(/-/g, '/')}${c.to < today ? '\n（期間切れ）' : ''}`, c.area && `${c.area} a`,
-    el('button', { type: 'button', ariaLabel: `${c.name} の登録を修正`, onclick: () => { ['name', 'from', 'to', 'area'].forEach(key => { registerForm.elements[key].value = c[key]; }); say('期間や面積を直して「登録する」を押してください。'); scrollTo(0, 0); } }, '修正')])) : 'まだ登録がありません。');
+    el('button', { type: 'button', ariaLabel: `${c.name} の登録を修正`, onclick: () => { setFixing(c); say(''); scrollTo(0, 0); } }, '修正')])) : 'まだ登録がありません。');
+}
+
+// 作物の登録欄。crop があれば、その作物を直す。なければ新しく登録する
+function setFixing(crop) {
+  fixing = crop ? crop.name : '';
+  const { name, from, to, area } = registerForm.elements;
+  const next = crop || { name: '', from: today, to: `${yearOf(today) + 1}-09-30`, area: '' };
+  [name.value, from.value, to.value, area.value] = [next.name, next.from, next.to, next.area];
+  registerForm.className = crop ? 'box editing' : 'box';
+  $('registerTitle').textContent = crop ? `「${fixing}」を直しています` : '作物の登録';
+  $('registerGo').textContent = crop ? 'この内容に直す' : '登録する';
+  $('registerClose').hidden = !crop;
+  $('registerHint').textContent = crop ? '名前を変えると、前の使用記録の作物名も一緒に変わります。' : '期間が切れると、記録の候補から消えます。前の記録は残ります。';
 }
 
 function startEdit(record) {
@@ -725,6 +786,8 @@ function startEdit(record) {
   editForm.elements.crop.replaceChildren(...unique([record.crop, ...data.crops.map(c => c.name)]).map(name => new Option(name)));
   ['name', 'date', 'amount', 'crop', 'rate'].forEach(name => { editForm.elements[name].value = record[name]; });
   editForm.elements.loan.checked = record.type === '借り物';
+  editLimit.value = record.limit;
+  $('editLimit').hidden = record.type !== '入庫';
   editForm.querySelectorAll('.forUse').forEach(label => { label.hidden = !use; });
   $('editTitle').textContent = `${shortDate(record.date)}　${record.name} を直しています`;
   $('editUnit').textContent = `（${record.unit}）`;
@@ -756,17 +819,40 @@ function setType(value) {
   $('amountHead').textContent = { '入庫': '入った量', '処分': '捨てた量', '修正': '数えた量' }[type];
   stockRows.forEach(showRow);
   $('typeHint').textContent = {
-    '入庫': '増えた量を書きます。登録のない農薬も、名前を打てば登録できます。',
+    '入庫': '増えた量を書きます。期限は空でもかまいません。登録のない農薬も、名前を打てば登録できます。',
     '処分': '捨てた農薬の量を書きます。希釈をまちがえたときは、薄めた液ではなく、入れた農薬の量です。',
     '修正': '量った、今ある量を書きます。使用記録のまちがいは、先に「作物データ」の［修正］で直してください。',
   }[type];
 }
 
-function render(loaded) {
+function accept(loaded) {
   remember('data', JSON.stringify(loaded)); // 次に開いたとき、すぐ候補を出すため
-  data = loaded;
+  server = loaded;
+  render();
+}
+
+// まだ送っていない記録を、画面の残量と一覧にだけ先に足す。正しい計算は表がする
+function addPending({ call, form }) {
+  const use = call === 'addUses';
+  form.rows.forEach((row, i) => {
+    let item = data.items.find(x => x.name === row.name);
+    if (!item && form.type === '入庫') data.items.push(item = { name: row.name, kind: row.kind, unit: row.unit, note: '', stock: null, limit: row.limit });
+    const amount = Number(row.amount);
+    if (item && !row.loan) {
+      if (form.type === '修正') item.stock = amount;
+      else if (form.type === '入庫' || item.stock != null) item.stock = Math.round(((item.stock || 0) + (form.type === '入庫' ? amount : -amount)) * 1000) / 1000;
+    }
+    if (form.type === '修正') return;
+    data.records.push({ id: `${form.key}-${i}`, type: !use ? form.type : form.group === 'ほかの専攻' ? '貸出' : row.loan ? '借り物' : '使用', date: form.date, name: row.name, amount, unit: item ? item.unit : row.unit,
+      crop: row.crop || '', rate: (row.rate || '').replace(/^[\d.]+$/, '$&倍'), reason: row.reason || '', limit: row.limit || '' });
+  });
+}
+
+function render() {
+  data = JSON.parse(JSON.stringify(server));
+  queue.forEach(addPending);
   data.uses = data.records.filter(r => r.type === '使用' || r.type === '借り物');
-  $('sheetLink').href = data.url;
+  if (data.url) $('sheetLink').href = data.url;
   fill($('cropName'), unique([...data.crops.map(c => c.name), ...data.uses.map(use => use.crop)]).map(name => new Option(name)), '選んでください');
   $('names').replaceChildren(...data.items.map(item => new Option(item.name)));
   const years = [...new Set([yearOf(today), ...data.records.map(r => yearOf(r.date))])].sort((a, b) => b - a);
@@ -790,16 +876,73 @@ function showTab(tab) {
 }
 
 // ---- 保存 ----
+const newKey = () => `${Date.now()}-${Math.random().toString(36).slice(2)}`;
+
+// 使用・入庫・処分・残量合わせは、待たせずに裏で送る。送り終わるまで、このスマホに1件ずつ残す。
+// 同じ番号で送り直すので、二重にはならない。
+function post(call, values, done) {
+  const job = { call, form: { ...values, key: newKey() } };
+  posted = Date.now();
+  queue.push(job);
+  remember('q-' + job.form.key, JSON.stringify(job));
+  render(); // 先に新しい品目にしてから、欄を空にする
+  const text = done();
+  say('✓ 記録しました。続けて書けます（送信中…）');
+  drain().then(() => { if (!queue.includes(job) && $('message').textContent.includes('送信中')) say(`✓ 表に保存しました。${text()}`); });
+}
+
+let draining = null;
+const drain = () => (draining = draining || sendAll().finally(() => { draining = null; }));
+
+async function sendAll() {
+  const tried = new Set();
+  let job;
+  while ((job = queue.find(x => !tried.has(x)))) {
+    tried.add(job);
+    saves++;
+    try {
+      const loaded = await ask(job.call, job.form);
+      saves++; // 送る間に始まった読み込みは、この記録が入っていないかもしれない
+      forget(job);
+      accept(loaded);
+    } catch (error) {
+      job.error = error.refused ? error.message : '';
+      if (!error.refused) break; // 電波がないので、残りはあとで送る
+    }
+  }
+  showPending(tried.size > 0);
+}
+
+function forget(job) {
+  queue = queue.filter(x => x !== job);
+  try { localStorage.removeItem('kiroku-q-' + job.form.key); } catch (error) { /* 覚えていないだけ */ }
+}
+
+// 送れなかったときだけ出す
+function showPending(tell) {
+  $('pending').hidden = !queue.length;
+  if (!queue.length) return $('pending').replaceChildren();
+  if (tell && $('message').textContent.includes('送信中')) say('');
+  $('pending').replaceChildren(
+    el('p', { className: 'warn' }, `まだ表に入っていない記録が ${queue.length}件 あります。このスマホに残してあるので、電波が戻るか、次に開いたときに自動で送ります。`),
+    ...queue.filter(job => job.error).map(job => el('p', {}, `${shortDate(job.form.date)} ${job.form.rows.map(row => `${row.name} ${row.amount}`).join('、')}：${job.error} `,
+      el('button', { type: 'button', className: 'stop', onclick: () => { if (confirm('この記録を、保存しないで消しますか？')) { forget(job); render(); showPending(); } } }, '消す'))),
+    el('button', { type: 'button', onclick: () => { say('送信中です…'); drain().then(() => { if (!queue.length) say('✓ 表に保存しました。'); }); } }, 'いま送る'));
+}
+
+// 直す・取り消す・作物の登録は、結果を見てから次へ進む。まだ送っていない記録があれば、先に送る。
 async function send(call, values, done) {
   const buttons = [...document.querySelectorAll('.go, #editCancel')];
   const content = call + JSON.stringify(values);
-  if (unsent.content !== content) unsent = { content, key: `${Date.now()}-${Math.random().toString(36).slice(2)}` };
+  if (unsent.content !== content) unsent = { content, key: newKey() };
   busy = true;
-  saves++;
   buttons.forEach(button => { button.disabled = true; });
   say('保存中です…');
   let loaded;
   try {
+    await drain();
+    if (queue.length) return say('まだ表に入っていない記録があります。先に、上の［いま送る］を押してください。', true);
+    saves++;
     loaded = await ask(call, { ...values, key: unsent.key });
   } catch (error) {
     return say(error.refused ? error.message : '送れたか分かりません。内容を変えずに、もう一度ボタンを押してください（二重にはなりません）。', true);
@@ -808,9 +951,9 @@ async function send(call, values, done) {
     buttons.forEach(button => { button.disabled = false; });
   }
   unsent = {};
-  data.items = loaded.items; // 先に新しい品目にしてから、欄を空にする
+  saves++;
   const text = done();
-  render(loaded);
+  accept(loaded);
   say(`保存しました。${text()}`);
 }
 
@@ -835,6 +978,7 @@ function checkOver(lines) {
 }
 
 function submitUse() {
+  if (Date.now() - posted < 1000) return;
   closePop();
   const { date, major, user, memo } = useForm.elements;
   const writtenIn = set => set.rows.filter(row => row.name || row.amount.value);
@@ -857,7 +1001,7 @@ function submitUse() {
   const lines = written.map(row => ({ crop: isMember() ? cropOf(row.set.crop.value).name : '', name: row.name, amount: row.amount.value, unit: row.unit.textContent, rate: isMember() ? row.rate.value : '', loan: isMember() && row.loan.checked, from: row.from.value }));
   const own = lines.filter(line => !line.loan);
   if (!checkOver(own)) return;
-  send('addUses', { group, date: date.value, major: major.value, user: user.value, memo: memo.value, rows: lines }, () => {
+  post('addUses', { group, date: date.value, major: major.value, user: user.value, memo: memo.value, rows: lines }, () => {
     remember('group', group);
     if (!isMember()) remember('major', major.value);
     donePerson(useForm);
@@ -873,16 +1017,23 @@ useForm.onsubmit = event => { event.preventDefault(); submitUse(); };
 
 registerForm.onsubmit = event => {
   event.preventDefault();
-  const values = Object.fromEntries(new FormData(registerForm));
-  send('saveCrop', values, () => { registerForm.elements.name.value = registerForm.elements.area.value = ''; return () => `${clean(values.name)} を登録しました。`; });
+  const values = { ...Object.fromEntries(new FormData(registerForm)), old: fixing };
+  send('saveCrop', values, () => {
+    if (fixing) setFixing();
+    registerForm.elements.name.value = registerForm.elements.area.value = '';
+    return () => `${clean(values.name)} を${values.old ? '直しました' : '登録しました'}。`;
+  });
 };
+
+$('registerClose').onclick = () => { setFixing(); say(''); };
 
 stockForm.onsubmit = event => {
   event.preventDefault();
+  if (Date.now() - posted < 1000) return;
   closePop();
   const { date, user, memo } = stockForm.elements;
   const written = stockRows.filter(row => row.name || row.amount.value);
-  if (!date.value) return need(date, '日付を正しく入れてください。');
+  if (type !== '入庫' && !date.value) return need(date, '日付を正しく入れてください。');
   if (!written.length) return need(stockRows[0].nameInput, '農薬を選んでください。');
   for (const row of written) {
     if (!row.name) return need(row.nameInput, '量だけが入っている行があります。農薬を選んでください。');
@@ -890,13 +1041,14 @@ stockForm.onsubmit = event => {
     if (!itemOf(row.name) && !row.kind.value) return need(row.kind, `${row.name} の区分を選んでください。`);
     if (!row.unit.textContent) return need(row.units, `${row.name} の単位を選んでください。`);
     if (row.amount.value === '' || Number(row.amount.value) < 0 || (type !== '修正' && Number(row.amount.value) === 0)) return need(row.amount, `${row.name} の量を入れてください。`);
+    if (type === '入庫' && row.limit.value === null) return need(row.limit.y, `${row.name} の期限は、年と月を入れてください（分からなければ両方空に）。`);
     if (type === '処分' && !row.reason.value) return need(row.reason, `${row.name} の処分の理由を選んでください。`);
     if (type === '修正' && written.some(other => other !== row && other.name === row.name)) return need(row.nameInput, `${row.name} が2行あります。1行にしてください。`);
   }
   if (!clean(user.value)) return need(user, '行った人を入れてください。次からは自動で入ります。');
-  const lines = written.map(row => ({ name: row.name, amount: row.amount.value, unit: row.unit.textContent, kind: row.kind.value, reason: type === '処分' ? row.reason.value : '' }));
+  const lines = written.map(row => ({ name: row.name, amount: row.amount.value, unit: row.unit.textContent, kind: row.kind.value, reason: type === '処分' ? row.reason.value : '', limit: type === '入庫' ? row.limit.value : '' }));
   if (type === '処分' && !checkOver(lines)) return;
-  send('addStock', { type, date: date.value, user: user.value, memo: memo.value, rows: lines }, () => {
+  post('addStock', { type, date: type === '入庫' ? today : date.value, user: user.value, memo: memo.value, rows: lines }, () => {
     donePerson(stockForm);
     resetStockRows();
     return () => stocksOf(lines.map(line => line.name));
@@ -906,6 +1058,8 @@ stockForm.onsubmit = event => {
 editForm.onsubmit = event => {
   event.preventDefault();
   const values = { ...Object.fromEntries(new FormData(editForm)), loan: editForm.elements.loan.checked, id: editing.id };
+  if (editing.type === '入庫') values.limit = editLimit.value;
+  if (values.limit === null) return need(editLimit.y, '期限は、年と月を入れてください（分からなければ両方空に）。');
   send('editRecord', values, () => { stopEdit(); return () => stocksOf([values.name]); });
 };
 $('editClose').onclick = () => { stopEdit(); showRecords(); };
@@ -915,6 +1069,8 @@ $('editCancel').onclick = () => {
 };
 
 // ---- はじめる ----
+const editLimit = limitField();
+$('editLimit').append(editLimit.box);
 onPress(document.querySelector('nav'), 'tab', showTab);
 onPress($('group'), 'group', setGroup);
 onPress($('kinds'), 'kind', value => { kind = value; press($('kinds'), 'kind', kind); showChoices(); });
@@ -930,8 +1086,7 @@ $('cropName').onchange = $('cropPeriod').onchange = showRecords;
 const useDates = () => document.querySelectorAll('input[name=date]'); // 作物の期間は、先の日付も選べる
 document.querySelectorAll('input[type=date]').forEach(splitDate);
 useDates().forEach(input => { input.value = today; });
-registerForm.elements.from.value = today;
-registerForm.elements.to.value = `${yearOf(today) + 1}-09-30`;
+setFixing();
 [useForm, stockForm, editForm, registerForm].forEach(form => { form.addEventListener('input', () => say('')); });
 
 // 開いたままの画面に戻ったとき、日付と残量を新しくする。
@@ -942,8 +1097,10 @@ document.addEventListener('visibilitychange', () => {
   useDates().forEach(input => {
     if (input.value === old && input.form !== editForm) input.value = today;
   });
-  refresh();
+  drain().then(refresh);
 });
+addEventListener('online', drain);
+addEventListener('beforeunload', event => { if (queue.length) event.preventDefault(); }); // 送り終わる前に閉じようとしたら確かめる
 
 newSet($('cropTable'), $('table'));
 resetStockRows();
@@ -956,11 +1113,15 @@ setType('');
 showTab('use');
 if (remember('data')) {
   try {
-    render(JSON.parse(remember('data')));
+    accept(JSON.parse(remember('data')));
     say('残量を更新中です…');
   } catch (error) { /* 前の形のデータなら使わず、読み込みを待つ */ }
 }
-refresh();
+try {
+  queue = Object.keys(localStorage).filter(name => name.startsWith('kiroku-q-')).sort().map(name => JSON.parse(localStorage.getItem(name)));
+  if (queue.length) { render(); showPending(); }
+} catch (error) { /* 覚えられないブラウザ */ }
+drain().then(refresh);
 </script>
 </body>
 </html>
