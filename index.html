@@ -746,8 +746,8 @@ function showStockRecords() {
 
 function showCrop() {
   const name = $('cropName').value;
-  const uses = inPeriod(data.uses.filter(use => use.crop === name), 'cropPeriod');
-  if (!uses.length) return $('cropList').replaceChildren(name ? 'この期の使用記録はありません。' : '作物を選んでください。');
+  const uses = inPeriod(data.uses.filter(use => !name || use.crop === name), 'cropPeriod');
+  if (!uses.length) return $('cropList').replaceChildren('この期の使用記録はありません。');
   const label = use => use.name + (use.type === '借り物' ? '（借）' : '');
   const totals = {};
   uses.forEach(use => {
@@ -756,8 +756,8 @@ function showCrop() {
     total.sum += use.amount;
   });
   $('cropList').replaceChildren(
-    recordTable(['日付', '品名', '量', '倍数'], uses, use => [shortDate(use.date), label(use), `${use.amount} ${use.unit}`, use.rate]),
-    el('h2', {}, '合計'),
+    recordTable(['日付', ...(name ? [] : ['作物']), '品名', '量', '倍数'], uses, use => [shortDate(use.date), ...(name ? [] : [use.crop]), label(use), `${use.amount} ${use.unit}`, use.rate]),
+    el('h2', {}, name ? '合計' : 'すべての作物の合計'),
     table(['品名', '回数', '合計'], Object.values(totals).sort((a, b) => a.name.localeCompare(b.name, 'ja')).map(t => [t.name, `${t.count}回`, `${Math.round(t.sum * 1000) / 1000} ${t.unit}`])));
 }
 
@@ -853,7 +853,7 @@ function render() {
   queue.forEach(addPending);
   data.uses = data.records.filter(r => r.type === '使用' || r.type === '借り物');
   if (data.url) $('sheetLink').href = data.url;
-  fill($('cropName'), unique([...data.crops.map(c => c.name), ...data.uses.map(use => use.crop)]).map(name => new Option(name)), '選んでください');
+  fill($('cropName'), unique([...data.crops.map(c => c.name), ...data.uses.map(use => use.crop)]).map(name => new Option(name)), 'すべての作物');
   $('names').replaceChildren(...data.items.map(item => new Option(item.name)));
   const years = [...new Set([yearOf(today), ...data.records.map(r => yearOf(r.date))])].sort((a, b) => b - a);
   document.querySelectorAll('.period').forEach(select => {
