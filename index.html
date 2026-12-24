@@ -231,6 +231,20 @@
   <div class="grid two" style="margin:8px 0 0"><button type="button" id="editClose">やめる</button><button type="button" id="editCancel" class="stop">記録を取り消す</button></div>
 </form>
 
+<form id="itemForm" class="box editing" hidden novalidate>
+  <h2 id="itemTitle" style="margin-top:0"></h2>
+  <label style="margin-bottom:8px">品名<i>＊</i><input name="name" maxlength="200" autocomplete="off"></label>
+  <div class="grid two">
+    <label>残量<span id="itemUnit"></span><input name="amount" type="number" inputmode="decimal" min="0" step="0.001"></label>
+    <label>区分<i>＊</i><select name="kind"></select></label>
+  </div>
+  <div id="itemLimit" style="margin-bottom:8px"><label>期限（なくてもよい）</label></div>
+  <label style="margin-bottom:8px">行った人（残量を変えるとき）<input name="user" maxlength="200"></label>
+  <button class="go">この内容に直す</button>
+  <button type="button" id="itemClose" style="width:100%;margin-top:8px">やめる</button>
+  <p class="hint">品名を変えると、前の記録の品名も一緒に変わります。</p>
+</form>
+
 <div id="message" role="status">読み込み中です…</div>
 
 <datalist id="names"></datalist>
@@ -243,7 +257,7 @@ const $ = id => document.getElementById(id);
 const KINDS = ['殺虫剤', '殺菌剤', 'その他農薬', '展着剤', '肥料', 'その他'];
 const UNITS = ['mL', 'L', 'g', 'kg', '本', '袋'];
 const REASONS = ['期限切れ', '希釈倍率のまちがい', '容器の破損・こぼれた', 'その他'];
-const useForm = $('useForm'), stockForm = $('stockForm'), editForm = $('editForm'), registerForm = $('registerForm');
+const useForm = $('useForm'), stockForm = $('stockForm'), editForm = $('editForm'), registerForm = $('registerForm'), itemForm = $('itemForm');
 const getToday = (now = new Date()) => [now.getFullYear(), String(now.getMonth() + 1).padStart(2, '0'), String(now.getDate()).padStart(2, '0')].join('-');
 let today = getToday();
 let server = { items: [], records: [], crops: [] }; // 表から届いたまま
@@ -257,6 +271,7 @@ let stockRows = []; // 在庫の表の行
 let open = null; // 候補を出しているマス { row, field: 'name' | 'rate' | 'crop', typed: 打ち始めたか }
 let type = '';
 let editing = null;
+let fixingItem = null; // 在庫の一覧で［修正］を押した農薬
 let saves = 0; // 保存を始めるたびに増やす。古い読み込み結果で上書きしないため
 let busy = false;
 let queue = []; // まだ表に入っていない記録
@@ -441,7 +456,7 @@ function choicesFor(row) {
   const word = open && open.typed ? loose(row.nameInput.value) : '';
   const count = name => data.uses.filter(use => use.name === name).length;
   const last = item => !(row.stock && type === '処分') && expired(item); // 期限切れは最後。処分のときだけは先に出す
-  return data.items.filter(item => (row.spreader ? item.kind === '展着剤' : inKind(item, kind) && (row.stock || item.kind !== '展着剤' || !isMember())) && loose(item.name).includes(word))
+  return data.items.filter(item => (row.spreader ? item.kind === '展着剤' : inKind(item, kind)) && loose(item.name).includes(word))
     .map(item => ({ item, count: count(item.name) })).sort((a, b) => last(a.item) - last(b.item) || byLimit(a.item, b.item) || b.count - a.count || byKind(a.item, b.item)).map(x => x.item);
 }
 
@@ -486,7 +501,7 @@ function addRow(set, spreader) {
   row.from = el('input', { className: 'from', maxLength: 190, ariaLabel: '借りた先' });
   row.fromBox = el('label', {}, '借りた先', row.from);
   row.tr = el('tr', {}, el('th', { scope: 'row' }, spreader ? '展' : String(set.rows.filter(r => !r.spreader).length + 1)), el('td', {}, el('label', { className: 'name' }, row.nameInput)), el('td', {}, el('div', { className: 'amountCell' }, row.amount, row.unit)),
-    ...(spreader ? [el('td', { className: 'off' }), el('td', { className: 'off' })] : [el('td', { className: 'company' }, el('label', {}, row.rate, row.times)), el('td', { className: 'company' }, row.loan)]));
+    spreader ? el('td', { className: 'off' }) : el('td', { className: 'company' }, el('label', {}, row.rate, row.times)), el('td', { className: 'company' }, row.loan));
   row.more = el('tr', { className: 'more' }, el('td', { colSpan: 5 }, el('div', {}, row.note, row.suggest, row.unitsBox, row.fromBox)));
   (spreader ? set.spreaderBody : set.body).append(row.tr, row.more);
   set.rows.push(row);
@@ -553,7 +568,7 @@ function fit(area) {
 function setName(row, name) {
   row.name = clean(name);
   if (!row.name) [row.amount, row.units, row.from, row.rate, row.reason, row.kind, row.limit].forEach(field => { if (field) field.value = ''; });
-  if (row.loan) row.loan.checked = !row.spreader && isMember() && !!row.name && !itemOf(row.name);
+  if (row.loan) row.loan.checked = isMember() && !!row.name && !itemOf(row.name);
   row.nameInput.value = row.name;
   fit(row.nameInput);
   showRow(row);
@@ -662,7 +677,7 @@ function copyLast() {
   if (!keep) { crop.value = cropOf(newest.crop) ? newest.crop : ''; showArea(set); }
   resetSet(set);
   last.filter(use => use.crop === newest.crop).forEach(use => {
-    const spreader = use.type === '使用' && (itemOf(use.name) || {}).kind === '展着剤' && set.rows.find(row => row.spreader && !row.name);
+    const spreader = !use.rate && (itemOf(use.name) || {}).kind === '展着剤' && set.rows.find(row => row.spreader && !row.name);
     const row = spreader || set.rows.find(r => !r.spreader && !r.name);
     setName(row, use.name);
     row.loan.checked = use.type === '借り物';
@@ -727,9 +742,11 @@ function showStock() {
   const word = loose($('search').value);
   const items = data.items.filter(item => inKind(item, stockKind) && loose(item.name + item.note).includes(word)).sort((a, b) => byLimit(a, b) || byKind(a, b));
   $('stockList').replaceChildren(items.length
-    ? table(['品名', '残量', '期限', '区分'], items.map(item => el('tr', {}, el('td', {}, item.name), el('td', { className: 'num' }, item.stock == null ? '未入力' : `${item.stock} ${item.unit}`),
-      el('td', { className: expired(item) ? 'num warn' : 'num' }, ...(expired(item) ? ['期限切れ', el('br')] : []), item.limit ? month(item.limit) : '—'), el('td', {}, item.kind))))
+    ? table(['品名', '残量', '期限', '区分', ''], items.map(item => (fixingItem && fixingItem.name === item.name ? el('tr', {}, el('td', { colSpan: 5 }, itemForm)) : el('tr', {}, el('td', {}, item.name), el('td', { className: 'num' }, item.stock == null ? '未入力' : `${item.stock} ${item.unit}`),
+      el('td', { className: expired(item) ? 'num warn' : 'num' }, ...(expired(item) ? ['期限切れ', el('br')] : []), item.limit ? month(item.limit) : '—'), el('td', {}, item.kind),
+      el('td', { className: 'act' }, el('button', { type: 'button', ariaLabel: `${item.name} を修正`, onclick: () => startItem(item) }, '修正'))))))
     : '該当する農薬はありません。');
+  if (fixingItem && !itemForm.isConnected) stopItem();
   const missing = unique(data.records.filter(r => r.type !== '借り物' && !itemOf(r.name)).map(r => r.name));
   $('missing').hidden = !missing.length;
   $('missing').textContent = `登録が必要な農薬：${missing.join('、')}`;
@@ -795,6 +812,26 @@ function startEdit(record) {
   say('');
   showRecords();
   editForm.scrollIntoView({ block: 'nearest' });
+}
+
+function startItem(item) {
+  fixingItem = item;
+  const { name, amount, kind, user } = itemForm.elements;
+  kind.replaceChildren(...KINDS.map(text => new Option(text)));
+  [name.value, amount.value, kind.value, user.value] = [item.name, item.stock == null ? '' : item.stock, item.kind, remember('user') || ''];
+  itemLimit.value = item.limit;
+  $('itemTitle').textContent = `${item.name} を直しています`;
+  $('itemUnit').textContent = `（${item.unit}）`;
+  itemForm.hidden = false;
+  say('');
+  showStock();
+  itemForm.scrollIntoView({ block: 'nearest' });
+}
+
+function stopItem() {
+  fixingItem = null;
+  itemForm.hidden = true;
+  document.body.append(itemForm);
 }
 
 function stopEdit() {
@@ -1062,6 +1099,22 @@ editForm.onsubmit = event => {
   if (values.limit === null) return need(editLimit.y, '期限は、年と月を入れてください（分からなければ両方空に）。');
   send('editRecord', values, () => { stopEdit(); return () => stocksOf([values.name]); });
 };
+itemForm.onsubmit = event => {
+  event.preventDefault();
+  const { name, amount, kind, user } = itemForm.elements;
+  const old = fixingItem;
+  const values = { old: old.name, name: name.value, kind: kind.value };
+  if (!clean(name.value)) return need(name, '品名を入れてください。');
+  if (itemLimit.value === null) return need(itemLimit.y, '期限は、年と月を入れてください（分からなければ両方空に）。');
+  if (itemLimit.value !== old.limit) Object.assign(values, { limit: itemLimit.value, limitOld: old.limit });
+  if (amount.value !== (old.stock == null ? '' : String(old.stock))) {
+    if (amount.value === '' || Number(amount.value) < 0) return need(amount, '残量を入れてください。');
+    if (!clean(user.value)) return need(user, '残量を変えるときは、行った人を入れてください。');
+    Object.assign(values, { amount: amount.value, user: user.value });
+  }
+  send('saveItem', values, () => { if (values.user) remember('user', values.user); stopItem(); return () => stocksOf([clean(values.name)]); });
+};
+$('itemClose').onclick = () => { stopItem(); showStock(); };
 $('editClose').onclick = () => { stopEdit(); showRecords(); };
 $('editCancel').onclick = () => {
   const { id, name, date } = editing;
@@ -1071,6 +1124,8 @@ $('editCancel').onclick = () => {
 // ---- はじめる ----
 const editLimit = limitField();
 $('editLimit').append(editLimit.box);
+const itemLimit = limitField();
+$('itemLimit').append(itemLimit.box);
 onPress(document.querySelector('nav'), 'tab', showTab);
 onPress($('group'), 'group', setGroup);
 onPress($('kinds'), 'kind', value => { kind = value; press($('kinds'), 'kind', kind); showChoices(); });
@@ -1087,7 +1142,7 @@ const useDates = () => document.querySelectorAll('input[name=date]'); // 作物�
 document.querySelectorAll('input[type=date]').forEach(splitDate);
 useDates().forEach(input => { input.value = today; });
 setFixing();
-[useForm, stockForm, editForm, registerForm].forEach(form => { form.addEventListener('input', () => say('')); });
+[useForm, stockForm, editForm, registerForm, itemForm].forEach(form => { form.addEventListener('input', () => say('')); });
 
 // 開いたままの画面に戻ったとき、日付と残量を新しくする。
 document.addEventListener('visibilitychange', () => {
