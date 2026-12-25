@@ -57,7 +57,7 @@
   th { background: #dcebdc; white-space: nowrap; }
   td.num { text-align: right; }
   .warn { color: #a61b0f; font-weight: bold; }
-  @media (pointer: coarse) { .tap input:not([type=checkbox]), .tap textarea { pointer-events: none; } }
+  @media (pointer: coarse) { .tap input:not([type=checkbox]), .tap textarea { pointer-events: none; } .tap input:focus { pointer-events: auto; } }
   /* 緑は新しく書く所、青は直す所 */
   .editing { border: 3px solid #1b5e8a; background: #dceefa; }
   .editing h2 { margin: -7px -7px 8px !important; padding: 9px 10px; background: #1b5e8a; color: #fff; }
@@ -666,12 +666,16 @@ function openField(row, field, input) {
 function openOnTap(row, field, input) {
   const td = input.closest('td');
   td.classList.add('tap');
+  input.enter = () => openField(row, field, input);
+  if (touch() && field !== 'rate') input.tabIndex = -1; // キーボードの「次へ」で触れさせない
   td.onclick = event => {
-    if (!touch()) return;
+    if (!touch() || (field === 'rate' && document.activeElement === input)) return; // 打っている途中の倍数は、そのまま直せるように
     event.preventDefault();
-    openField(row, field, input);
+    input.enter();
   };
 }
+
+const enter = input => input.enter ? input.enter() : input.focus();
 
 function openPop(row, field) {
   closePop();
@@ -816,7 +820,7 @@ function goNext(input) {
   const form = input.form;
   const list = [...form.querySelectorAll('input, select, textarea')].filter(field => field === input || (field.offsetParent && field.type !== 'checkbox' && ![...useRows(), ...stockRows].some(row => !row.name && [row.amount, row.rate, row.reason, ...(row.limit ? [row.limit.y, row.limit.m] : [])].includes(field))));
   const next = list[list.indexOf(input) + 1];
-  if (next) return next.focus();
+  if (next) return enter(next);
   input.blur();
 }
 
@@ -1154,7 +1158,7 @@ function donePerson(form) {
 }
 
 // 欄に入ると知らせが消えるので、先に欄へ移ってから知らせる
-const need = (input, text) => { (input.parts ? input.parts[2] : input).focus(); say(text, true); };
+const need = (input, text) => { enter(input.parts ? input.parts[2] : input); say(text, true); };
 
 // 残量より多い農薬があれば確かめる。続けてよければ true
 function checkOver(lines) {
