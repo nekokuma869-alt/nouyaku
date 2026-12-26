@@ -869,7 +869,7 @@ function recordTable(heads, records, cells, widths) {
 
 function showStock() {
   const word = loose($('search').value);
-  const items = data.items.filter(item => inKind(item, stockKind) && loose(item.name + item.note).includes(word)).sort((a, b) => byLimit(a, b) || byKind(a, b));
+  const items = data.items.filter(item => inKind(item, stockKind) && loose(item.name + item.note).includes(word)).sort((a, b) => expired(a) - expired(b) || byLimit(a, b) || byKind(a, b)); // 期限切れは最後
   $('stockList').replaceChildren(items.length
     ? table(['品名', '残量', '期限', ''], items.map(item => (fixingItem && fixingItem.name === item.name ? el('tr', {}, el('td', { colSpan: 4 }, itemForm)) : el('tr', {}, el('td', {}, soft(item.name), el('small', {}, item.kind + (hasPrice(item) ? `　${item.per} ${item.unit} ${item.price.toLocaleString()}円` : ''))), el('td', { className: 'num' }, item.stock == null ? '未入力' : `${item.stock} ${item.unit}`),
       el('td', { className: expired(item) ? 'num warn' : 'num' }, ...(expired(item) ? ['期限切れ', el('br')] : []), item.limit ? month(item.limit) : '—'),
