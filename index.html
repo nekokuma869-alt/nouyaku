@@ -102,6 +102,7 @@
   .rows .loaned td { background: #fdf0d8; }
   .amountCell { display: flex; align-items: center; padding-right: 4px; font-size: 13px; }
   .amountCell input { flex: 1; padding: 0 3px 0 0; text-align: right; }
+  .amountCell input[hidden] + span { margin: 10px 0 10px auto; font-size: 16px; }
   .rows input[type=checkbox] { width: 26px; height: 26px; min-height: 0; margin: 0 auto; }
   .more td { padding: 5px 8px; font-size: 13px; }
   .more td > div { display: flex; flex-wrap: wrap; align-items: center; gap: 5px 12px; }
@@ -112,6 +113,11 @@
   .more .units { width: 78px; }
   .more .kind { width: 120px; }
   .fresh span { flex-basis: 100%; }
+  .more .whole { flex: 1 1 100%; margin: 0; }
+  .more .whole button { min-height: 44px; }
+  .more .whole [aria-pressed]::before { content: '○ '; }
+  .more .whole [aria-pressed=true]::before { content: '● '; }
+  .list .gone td { background: #eee; color: #6b6b6b; }
   .cost label, .days label { font-weight: normal; }
   .rows .days input { width: 60px; }
   .days span { font-size: 12px; }
@@ -280,7 +286,7 @@ const API = 'https://script.google.com/macros/s/AKfycbzxVFlgyB51_BzLpXHFpRbiJt_N
 const $ = id => document.getElementById(id);
 const KINDS = ['殺虫剤', '殺菌剤', 'その他農薬', '展着剤', '肥料', 'その他'];
 const UNITS = ['mL', 'L', 'g', 'kg', '本', '袋'];
-const REASONS = ['期限切れ', '希釈倍率のまちがい', '容器の破損・こぼれた', 'その他'];
+const REASONS = ['期限切れ', '使い切った', '希釈倍率のまちがい', '容器の破損・こぼれた', 'その他'];
 const useForm = $('useForm'), stockForm = $('stockForm'), editForm = $('editForm'), registerForm = $('registerForm'), itemForm = $('itemForm');
 const getToday = (now = new Date()) => [now.getFullYear(), String(now.getMonth() + 1).padStart(2, '0'), String(now.getDate()).padStart(2, '0')].join('-');
 let today = getToday();
@@ -313,7 +319,7 @@ const clean = text => String(text || '').normalize('NFKC').replace(/\s+/g, ' ').
 const loose = text => clean(text).toLowerCase().replace(/[ぁ-ん]/g, c => String.fromCharCode(c.charCodeAt(0) + 0x60));
 const unique = values => [...new Set(values.filter(Boolean))].sort((a, b) => a.localeCompare(b, 'ja'));
 const itemOf = name => data.items.find(item => item.name === clean(name));
-const stockText = item => (item.stock == null ? '残量が未入力' : `残り ${item.stock} ${item.unit}`);
+const stockText = item => (item.done ? item.done : item.stock == null ? '残量が未入力' : `残り ${item.stock} ${item.unit}`);
 const yearOf = date => Number(date.slice(0, 4)) - (date.slice(5, 7) < '10' ? 1 : 0);
 const month = limit => limit.replace(/-0?/, '/');
 const expired = item => !!item.limit && item.limit < today.slice(0, 7);
@@ -499,7 +505,7 @@ const isMember = () => group === '模擬会社';
 function choicesFor(row) {
   const word = loose($('find').value);
   const count = name => data.uses.filter(use => use.name === name).length;
-  const last = item => !(row.stock && type === '処分') && expired(item); // 期限切れは最後。処分のときだけは先に出す
+  const last = item => item.done ? 2 : !(row.stock && type === '処分') && expired(item) ? 1 : 0; // 期限切れと、使い切った物は最後。処分のときだけは、期限切れを先に出す
   return data.items.filter(item => (row.spreader ? item.kind === '展着剤' : inKind(item, kind)) && loose(item.name).includes(word))
     .map(item => ({ item, count: count(item.name) })).sort((a, b) => last(a.item) - last(b.item) || byLimit(a.item, b.item) || b.count - a.count || byKind(a.item, b.item)).map(x => x.item);
 }
@@ -560,13 +566,14 @@ function addRow(set, spreader) {
 function addStockRow() {
   const row = newRow({ stock: true, box: $('stockTable') }, '農薬');
   row.now = el('td', { className: 'num off notIn notOut' });
-  row.reason = el('select', { ariaLabel: '処分の理由' }, new Option('選ぶ', ''), ...REASONS.map(reason => new Option(reason)));
+  row.reason = el('select', { ariaLabel: '処分の理由', onchange: () => showRow(row) }, new Option('選ぶ', ''), ...REASONS.map(reason => new Option(reason)));
   row.kind = el('select', { className: 'units kind', ariaLabel: '区分' }, new Option('選ぶ', ''), ...KINDS.map(k => new Option(k)));
   row.limit = limitField();
   row.kindBox = el('label', {}, '区分', row.kind);
   row.tr = el('tr', {}, el('th', { scope: 'row' }, String(stockRows.length + 1)), el('td', {}, el('label', { className: 'name' }, row.nameInput)), row.now, el('td', {}, el('div', { className: 'amountCell' }, row.amount, row.unit)), el('td', { className: 'notIn notFix' }, row.reason), el('td', { className: 'notOut notFix' }, row.limit.box));
   openOnTap(row, 'name', row.nameInput);
-  row.moreCell = el('td', { colSpan: 4 }, el('div', {}, row.note, row.suggest, row.kindBox, row.unitsBox));
+  row.whole = el('div', { className: 'switch whole' }, ...['残り全部', '量を書く'].map((text, i) => el('button', { type: 'button', onclick: () => { row.part = !!i; showRow(row); if (i) row.amount.focus(); } }, text)));
+  row.moreCell = el('td', { colSpan: 4 }, el('div', {}, row.whole, row.note, row.suggest, row.kindBox, row.unitsBox));
   row.more = el('tr', { className: 'more fresh' }, row.moreCell);
   row.price = el('input', { type: 'number', inputMode: 'decimal', min: 0, step: 0.01, autocomplete: 'off' });
   row.per = el('span');
@@ -577,6 +584,39 @@ function addStockRow() {
   showRow(row);
 }
 
+// 残っている分の期限。2つ以上なら、「残り全部」で新しい分まで捨てることになる
+function limitsLeft(item) {
+  let left = item.stock;
+  return unique(data.records.filter(r => r.type === '入庫' && r.name === item.name && r.limit).sort((a, b) => b.limit.localeCompare(a.limit)).filter(r => { const has = left > 0; left -= r.amount; return has; }).map(r => r.limit));
+}
+
+// 処分は、はじめから「残り全部」。先に量を打ってあれば「量を書く」。row.all が true なら、表の側で残りを0にする
+function showWhole(row, item) {
+  const out = type === '処分' && !!item;
+  if (!out) row.part = undefined;
+  else if (row.part === undefined) row.part = !row.all && row.amount.value !== '';
+  const used = out && row.reason.value === '使い切った';
+  const known = out && item.stock != null;
+  const all = known && (used || !row.part);
+  if (all) row.amount.value = Math.max(item.stock, 0);
+  else if (row.all) row.amount.value = '';
+  row.all = row.amount.readOnly = all;
+  row.amount.hidden = all && used;
+  if (row.amount.hidden) row.unit.textContent = '0に';
+  row.whole.hidden = !known || used;
+  [...row.whole.children].forEach((button, i) => button.setAttribute('aria-pressed', !!i === !!row.part));
+  if (!out) return;
+  const now = `${item.stock} ${item.unit}`;
+  const limits = all && !used ? limitsLeft(item) : [];
+  row.more.hidden = false;
+  row.note.className = limits.length > 1 || !known ? 'warn' : '';
+  row.note.textContent = !known ? '残量が未入力です。捨てた量を書いてください'
+    : used ? (item.stock === 0 ? '計算でも残りは 0 です。使い切ったことにします。' : `計算では ${now} ですが、残りを 0 にします。`)
+    : !all ? '一部だけ捨てたときは、捨てた量を書きます。'
+    : limits.length > 1 ? `期限の違う物があります（${limits.map(month).join('、')}）。今の残り ${now} を、新しい物も全部捨てたことにします。一部だけなら「量を書く」を押してください。`
+    : `今の残り ${now} を、全部捨てたことにします。量をはからなくて大丈夫です。`;
+}
+
 function showStockRow(row, item) {
   const arrive = type === '入庫';
   row.unit.textContent = item ? item.unit : arrive ? row.units.value : '';
@@ -585,6 +625,7 @@ function showStockRow(row, item) {
   row.note.className = 'warn';
   row.note.textContent = arrive ? '新しい農薬です' : '登録がありません。先に「入庫」で登録してください';
   row.kindBox.hidden = row.unitsBox.hidden = !arrive;
+  showWhole(row, item);
   row.cost.hidden = !row.name;
   row.price.ariaLabel = `${row.name}の価格`;
   row.per.textContent = row.amount.value ? `（${row.amount.value} ${row.unit.textContent} 全部で。空でもよい）` : '（入った量全部で。空でもよい）';
@@ -625,7 +666,11 @@ function fit(area) {
 
 // 品名が決まったとき。登録がなければ、借り物の印を付ける。名前を消したら、その行を空にする。
 function setName(row, name) {
-  if (clean(name) !== row.name) row.daysTyped = false;
+  if (clean(name) !== row.name) {
+    row.daysTyped = false;
+    row.part = undefined;
+    if (row.all) { row.all = false; row.amount.value = ''; }
+  }
   row.name = clean(name);
   if (!row.name) [row.amount, row.units, row.from, row.rate, row.reason, row.kind, row.limit, row.price].forEach(field => { if (field) field.value = ''; });
   if (row.loan) row.loan.checked = isMember() && !!row.name && !itemOf(row.name);
@@ -763,7 +808,7 @@ function showChoices() {
     return;
   }
   const items = choicesFor(row);
-  $('choices').replaceChildren(...items.map(item => el('button', { type: 'button', className: expired(item) ? 'old' : '', onclick: () => choose(row, 'name', item.name) }, item.name,
+  $('choices').replaceChildren(...items.map(item => el('button', { type: 'button', className: item.done || expired(item) ? 'old' : '', onclick: () => choose(row, 'name', item.name) }, item.name,
     el('small', {}, stockText(item) + (item.limit ? `\n${expired(item) ? '期限切れ' : '期限'} ${month(item.limit)}` : '')))));
   const typed = clean($('find').value);
   const free = !row.stock || type === '入庫'; // 登録のない名前も使える所
@@ -869,9 +914,9 @@ function recordTable(heads, records, cells, widths) {
 
 function showStock() {
   const word = loose($('search').value);
-  const items = data.items.filter(item => inKind(item, stockKind) && loose(item.name + item.note).includes(word)).sort((a, b) => expired(a) - expired(b) || byLimit(a, b) || byKind(a, b)); // 期限切れは最後
+  const items = data.items.filter(item => inKind(item, stockKind) && loose(item.name + item.note).includes(word)).sort((a, b) => !!a.done - !!b.done || expired(a) - expired(b) || byLimit(a, b) || byKind(a, b)); // 期限切れ、使い切った物の順に最後
   $('stockList').replaceChildren(items.length
-    ? table(['品名', '残量', '期限', ''], items.map(item => (fixingItem && fixingItem.name === item.name ? el('tr', {}, el('td', { colSpan: 4 }, itemForm)) : el('tr', {}, el('td', {}, soft(item.name), el('small', {}, item.kind + (hasPrice(item) ? `　${item.per} ${item.unit} ${item.price.toLocaleString()}円` : ''))), el('td', { className: 'num' }, item.stock == null ? '未入力' : `${item.stock} ${item.unit}`),
+    ? table(['品名', '残量', '期限', ''], items.map(item => (fixingItem && fixingItem.name === item.name ? el('tr', {}, el('td', { colSpan: 4 }, itemForm)) : el('tr', { className: item.done ? 'gone' : '' }, el('td', {}, soft(item.name), el('small', {}, item.kind + (hasPrice(item) ? `　${item.per} ${item.unit} ${item.price.toLocaleString()}円` : ''))), el('td', { className: 'num' }, item.done || (item.stock == null ? '未入力' : `${item.stock} ${item.unit}`), ...(!item.done && item.stock != null && item.stock <= 0 ? [el('small', {}, '計算上')] : [])),
       el('td', { className: expired(item) ? 'num warn' : 'num' }, ...(expired(item) ? ['期限切れ', el('br')] : []), item.limit ? month(item.limit) : '—'),
       el('td', { className: 'act' }, el('button', { type: 'button', ariaLabel: `${item.name} を修正`, onclick: () => startItem(item) }, '修正'))))), [0, 72, 68, 48])
     : '該当する農薬はありません。');
@@ -954,6 +999,7 @@ function startEdit(record) {
   editForm.elements.crop.replaceChildren(...unique([record.crop, ...cropsNow().map(c => c.name)]).map(name => new Option(name)));
   ['name', 'date', 'amount', 'crop', 'rate', 'days'].forEach(name => { editForm.elements[name].value = record[name] == null ? '' : record[name]; });
   editForm.elements.loan.checked = record.type === '借り物';
+  editForm.elements.amount.min = record.type === '処分' ? 0 : 0.001; // 「使い切った」は0の記録もある
   editLimit.value = record.limit;
   $('editLimit').hidden = record.type !== '入庫';
   $('editDays').hidden = !use || !needsDays(record.name);
@@ -1012,7 +1058,7 @@ function setType(value) {
   stockRows.forEach(showRow);
   $('typeHint').textContent = {
     '入庫': '増えた量を書きます。期限は空でもかまいません。登録のない農薬も、名前を打てば登録できます。',
-    '処分': '捨てた農薬の量を書きます。希釈をまちがえたときは、薄めた液ではなく、入れた農薬の量です。',
+    '処分': '農薬を選ぶと「残り全部」になります。一部だけのときは「量を書く」へ。希釈をまちがえたときは、薄めた液ではなく、入れた農薬の量です。',
     '修正': '量った、今ある量を書きます。使用記録のまちがいは、先に「作物データ」の［修正］で直してください。',
   }[type];
 }
@@ -1034,6 +1080,8 @@ function addPending({ call, form }) {
     if (item && !row.loan) {
       if (form.type === '修正') item.stock = amount;
       else if (form.type === '入庫' || item.stock != null) item.stock = Math.round(((item.stock || 0) + (form.type === '入庫' ? amount : -amount)) * 1000) / 1000;
+      if (row.all) item.stock = 0;
+      item.done = form.type !== '処分' || item.stock !== 0 ? '' : row.reason === '使い切った' ? '使い切り' : '処分ずみ';
     }
     if (form.type === '修正') return;
     data.records.push({ id: `${form.key}-${i}`, type: !use ? form.type : form.group === 'ほかの専攻' ? '貸出' : row.loan ? '借り物' : '使用', date: form.date, name: row.name, amount, unit: item ? item.unit : row.unit,
@@ -1234,15 +1282,16 @@ stockForm.onsubmit = event => {
     if (!itemOf(row.name) && type !== '入庫') return need(row.nameInput, `「${row.name}」は登録がありません。先に「入庫」で登録してください。`);
     if (!itemOf(row.name) && !row.kind.value) return need(row.kind, `${row.name} の区分を選んでください。`);
     if (!row.unit.textContent) return need(row.units, `${row.name} の単位を選んでください。`);
-    if (row.amount.value === '' || Number(row.amount.value) < 0 || (type !== '修正' && Number(row.amount.value) === 0)) return need(row.amount, `${row.name} の量を入れてください。`);
+    if (type === '処分' && row.reason.value === '使い切った' && !row.all) return need(row.nameInput, `${row.name} は残量が未入力です。先に「残量を合わせる」で入れてください。`);
+    if (!row.all && (row.amount.value === '' || Number(row.amount.value) < 0 || (type !== '修正' && Number(row.amount.value) === 0))) return need(row.amount, `${row.name} の量を入れてください。`);
     if (type === '入庫' && row.limit.value === null) return need(row.limit.y, `${row.name} の期限は、年と月を入れてください（分からなければ両方空に）。`);
     if (type === '入庫' && row.price.value !== '' && !(Number(row.price.value) >= 0)) return need(row.price, `${row.name} の価格を正しく入れてください。`);
     if (type === '処分' && !row.reason.value) return need(row.reason, `${row.name} の処分の理由を選んでください。`);
-    if (type === '修正' && written.some(other => other !== row && other.name === row.name)) return need(row.nameInput, `${row.name} が2行あります。1行にしてください。`);
+    if ((type === '修正' || row.all) && written.some(other => other !== row && other.name === row.name)) return need(row.nameInput, `${row.name} が2行あります。1行にしてください。`);
   }
   if (!clean(user.value)) return need(user, '行った人を入れてください。次からは自動で入ります。');
-  const lines = written.map(row => ({ name: row.name, amount: row.amount.value, unit: row.unit.textContent, kind: row.kind.value, reason: type === '処分' ? row.reason.value : '', limit: type === '入庫' ? row.limit.value : '', price: type === '入庫' ? row.price.value : '' }));
-  if (type === '処分' && !checkOver(lines)) return;
+  const lines = written.map(row => ({ name: row.name, amount: row.amount.value, all: row.all, unit: row.unit.textContent, kind: row.kind.value, reason: type === '処分' ? row.reason.value : '', limit: type === '入庫' ? row.limit.value : '', price: type === '入庫' ? row.price.value : '' }));
+  if (type === '処分' && !checkOver(lines.filter(line => !line.all))) return;
   post('addStock', { type, date: type === '入庫' ? today : date.value, user: user.value, memo: memo.value, rows: lines }, () => {
     donePerson(stockForm);
     resetStockRows();
