@@ -261,7 +261,7 @@
   </div>
   <div id="itemLimit" style="margin-bottom:8px"><label>期限（なくてもよい）</label></div>
   <label>価格（なくてもよい）</label>
-  <div class="price"><input name="per" type="number" inputmode="decimal" min="0.001" step="0.001" aria-label="価格の量"><span id="priceUnit"></span><input name="price" type="number" inputmode="decimal" min="0" step="0.01" aria-label="価格（円）"><span>円</span></div>
+  <div class="price"><input name="per" type="number" inputmode="decimal" min="0.001" step="0.001" aria-label="内容量"><span id="priceUnit"></span><input name="price" type="number" inputmode="decimal" min="0" step="0.01" aria-label="価格（円）"><span>円</span></div>
   <label class="check" id="recalcBox"><input name="recalc" type="checkbox">前の記録の金額も、この価格で計算し直す</label>
   <label style="margin-bottom:8px">行った人（残量を変えるとき）<input name="user" maxlength="200"></label>
   <button class="go">この内容に直す</button>
@@ -918,12 +918,13 @@ function showCrop() {
 
 function showRegistered() {
   const area = c => c.area && `${c.area} a`;
+  const named = c => el('td', {}, soft(c.name), ...(c.since ? [el('small', {}, `${c.since.replace(/-0?/, '年')}月から`)] : []));
   const crops = cropsNow();
   const off = data.crops.filter(c => c.off);
-  $('registered').replaceChildren(crops.length ? table(['名前', '面積', '', ''], crops.map(c => [c.name, area(c),
+  $('registered').replaceChildren(crops.length ? table(['名前', '面積', '', ''], crops.map(c => [named(c), area(c),
     el('button', { type: 'button', ariaLabel: `${c.name} の登録を修正`, onclick: () => { setFixing(c); say(''); scrollTo(0, 0); } }, '修正'),
     el('button', { type: 'button', ariaLabel: `${c.name} を候補から外す`, onclick: () => hideCrop(c.name) }, '候補から外す')]), [0, 60, 48, 96]) : 'まだ登録がありません。',
-  ...(off.length ? [el('h2', {}, '候補から外した作物'), table(['名前', '面積', ''], off.map(c => el('tr', { className: 'off' }, el('td', {}, soft(c.name)), el('td', { className: 'num' }, area(c)),
+  ...(off.length ? [el('h2', {}, '候補から外した作物'), table(['名前', '面積', ''], off.map(c => el('tr', { className: 'off' }, named(c), el('td', { className: 'num' }, area(c)),
     el('td', { className: 'act' }, el('button', { type: 'button', ariaLabel: `${c.name} を候補に戻す`, onclick: () => send('hideCrop', { name: c.name, off: false }, () => () => `${c.name} を候補に戻しました。`) }, '候補に戻す')))), [0, 60, 96])] : []));
 }
 
@@ -1044,7 +1045,7 @@ function render() {
   data = JSON.parse(JSON.stringify(server));
   queue.forEach(addPending);
   data.uses = data.records.filter(r => r.type === '使用' || r.type === '借り物');
-  if (data.url) $('sheetLink').href = data.url;
+  if (data.url) $('sheetLink').href = touch() ? data.url.replace(/\/edit[^#]*/, '/preview') : data.url; // スマホのふつうの画面は、Googleの帯が1行目に重なる
   fill($('cropName'), unique([...data.crops.map(c => c.name), ...data.uses.map(use => use.crop)]).map(name => new Option(name)), 'すべての作物');
   $('names').replaceChildren(...data.items.map(item => new Option(item.name)));
   const years = [...new Set([yearOf(today), ...data.records.map(r => yearOf(r.date))])].sort((a, b) => b - a);
